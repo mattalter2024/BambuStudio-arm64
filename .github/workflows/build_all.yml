@@ -1,4 +1,4 @@
-name: Build all
+name: Build Windows ARM64EC
 
 on:
   push:
