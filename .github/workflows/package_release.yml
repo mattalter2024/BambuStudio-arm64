@@ -1,0 +1,113 @@
+name: Package Complete ARM64EC Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Source GitHub Actions run ID containing the ARM64EC portable artifact'
+        required: true
+        default: '46968401881'
+      release_tag:
+        description: 'GitHub Release tag to attach the complete zip to'
+        required: true
+        default: 'v02.09.02.62-arm64ec'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download ARM64EC portable build and official win_arm plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p work/app work/plugin work/stage/BambuStudio-V02.09.02.62-win-arm64ec
+
+          gh run download "${{ inputs.run_id }}" \
+            -R "${{ github.repository }}" \
+            -n BambuStudio_Windows_V02.09.02.62_arm64ec_portable \
+            -D work/app
+
+          unzip -q work/app/BambuStudio_Windows_V02.09.02.62_arm64ec_portable.zip -d work/app/unpacked
+          cp -a work/app/unpacked/install-dir/. work/stage/BambuStudio-V02.09.02.62-win-arm64ec/
+
+          curl -fsSL \
+            "https://public-cdn.bblmw.com/upgrade/studio/plugins/02.09.02.50/8c6a3bef27/win_arm_02.09.02.50.zip" \
+            -o work/plugin/win_arm_02.09.02.50.zip
+          unzip -q work/plugin/win_arm_02.09.02.50.zip -d work/plugin/extracted
+          cp -a work/plugin/extracted/*.dll work/stage/BambuStudio-V02.09.02.62-win-arm64ec/
+
+      - name: Add Launch-BambuStudio.cmd and README
+        run: |
+          BASE="work/stage/BambuStudio-V02.09.02.62-win-arm64ec"
+
+          cat <<'EOF' | sed 's/$/\r/' > "$BASE/Launch-BambuStudio.cmd"
+          @echo off
+          setlocal
+          set "APP_DIR=%~dp0"
+          set "PLUGIN_DIR=%APPDATA%\BambuStudio\plugins"
+          set "BACKUP_DIR=%PLUGIN_DIR%\backup"
+
+          if not exist "%PLUGIN_DIR%" mkdir "%PLUGIN_DIR%"
+          if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
+
+          for %%F in (
+            bambu_networking.dll
+            BambuSource.dll
+            agora_rtc_sdk.dll
+            libagora-ffmpeg.dll
+            libagora-soundtouch.dll
+            libaosl.dll
+            live555.dll
+          ) do (
+            if exist "%APP_DIR%%%F" (
+              xcopy /D /Y /Q "%APP_DIR%%%F" "%PLUGIN_DIR%\" >nul 2>&1
+              xcopy /D /Y /Q "%APP_DIR%%%F" "%BACKUP_DIR%\" >nul 2>&1
+            )
+          )
+
+          start "" "%APP_DIR%bambu-studio.exe" %*
+          endlocal
+          EOF
+
+          cat <<'EOF' | sed 's/$/\r/' > "$BASE/README-ARM64EC.txt"
+          Bambu Studio v02.09.02.62 - Native Windows 11 ARM64EC Complete Package
+          ======================================================================
+
+          Built from upstream bambulab/BambuStudio master (v02.09.02.62 + fixes)
+          for Windows 11 on ARM (Snapdragon X / X2 Elite) as native ARM64EC,
+          bundled with Bambu Lab's official Windows-ARM network & camera plugin
+          (win_arm_02.09.02.50).
+
+          HOW TO RUN
+          ----------
+          1. Extract this entire folder anywhere on your PC (e.g. C:\Apps\BambuStudio-ARM64EC).
+          2. Double-click "Launch-BambuStudio.cmd".
+             - Automatically installs/updates the bundled network & camera plugin DLLs
+               into %APPDATA%\BambuStudio\plugins\ (and backup) and starts bambu-studio.exe.
+             - After the first run, you can also launch bambu-studio.exe directly.
+
+          PREREQUISITE
+          ------------
+          If the network plugin does not load, install the Microsoft Visual C++
+          2015-2022 Redistributable (x64):
+            https://aka.ms/vs/17/release/vc_redist.x64.exe
+          EOF
+
+      - name: Zip complete package
+        run: |
+          cd work/stage
+          zip -rq "$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip" BambuStudio-V02.09.02.62-win-arm64ec
+          ls -lh "$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip"
+
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.release_tag }}" \
+            "$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip" \
+            -R "${{ github.repository }}" \
+            --clobber
