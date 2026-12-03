@@ -103,11 +103,29 @@ jobs:
           zip -rq "$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip" BambuStudio-V02.09.02.62-win-arm64ec
           ls -lh "$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip"
 
-      - name: Upload to GitHub Release
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ inputs.release_tag }}" \
-            "$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip" \
-            -R "${{ github.repository }}" \
-            --clobber
+          ZIP_FILE="$GITHUB_WORKSPACE/BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip"
+          if gh release view "${{ inputs.release_tag }}" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${{ inputs.release_tag }}" "$ZIP_FILE" -R "${{ github.repository }}" --clobber
+          else
+            gh release create "${{ inputs.release_tag }}" "$ZIP_FILE" \
+              -R "${{ github.repository }}" \
+              --target master \
+              --title "Bambu Studio v02.09.02.62 — Windows 11 ARM64EC (Complete with Network Plugin)" \
+              --notes "## Bambu Studio v02.09.02.62 for Windows 11 ARM64 (Snapdragon X / X2 Elite)
+
+          Complete portable package built natively as **ARM64EC** from upstream \`bambulab/BambuStudio\` \`master\` (\`v02.09.02.62\` + fixes through \`cf1945fd\`), bundled with Bambu Lab's official Windows-ARM network & camera plugin (\`win_arm_02.09.02.50\`).
+
+          ### What's Included
+          - Native **ARM64EC** \`bambu-studio.exe\` & \`BambuStudio.dll\` (verified CHPE ARM64EC metadata)
+          - Official Bambu Lab \`win_arm_02.09.02.50\` plugin DLLs (\`bambu_networking.dll\`, \`BambuSource.dll\`, \`agora_rtc_sdk.dll\`, \`libagora-ffmpeg.dll\`, \`libagora-soundtouch.dll\`, \`libaosl.dll\`, \`live555.dll\`)
+          - \`Launch-BambuStudio.cmd\` — automatically syncs the bundled plugin DLLs into \`%APPDATA%\BambuStudio\plugins\` (and \`plugins\backup\`), then launches \`bambu-studio.exe\`
+
+          ### Quick Start
+          1. Download and extract \`BambuStudio_Windows_V02.09.02.62_arm64ec_complete.zip\`.
+          2. Double-click **\`Launch-BambuStudio.cmd\`** (after the first run, you can also run \`bambu-studio.exe\` directly).
+          3. If the network plugin does not load, install the **x64** Microsoft Visual C++ 2015–2022 Redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe"
+          fi
